@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "build", "type": "process", "command": "dotnet", "args": ["build", "${workspaceFolder}/DevSecOpsSaaS/DevSecOpsSaaS.csproj"], "problemMatcher": "$msCompile", "group": { "kind": "build", "isDefault": true } },
+    { "label": "run", "type": "process", "command": "dotnet", "args": ["run", "--project", "${workspaceFolder}/DevSecOpsSaaS/DevSecOpsSaaS.csproj", "--launch-profile", "https"], "isBackground": true, "problemMatcher": [] },
+    { "label": "spa: dev (Vite)", "type": "shell", "command": "npm run dev", "options": { "cwd": "${workspaceFolder}/DevSecOpsSaaS/ClientApp" }, "isBackground": true, "problemMatcher": [] },
+    { "label": "spa: build + deploiement dans wwwroot", "type": "shell", "command": "powershell -ExecutionPolicy Bypass -File ${workspaceFolder}/publish-spa.ps1", "problemMatcher": [] },
+    { "label": "tests E2E (Playwright)", "type": "shell", "command": "npm run test:e2e", "options": { "cwd": "${workspaceFolder}" }, "problemMatcher": [] },
+    { "label": "Telegram : telecommande de demo", "type": "shell", "command": "powershell -ExecutionPolicy Bypass -File ${workspaceFolder}/start-telegram-remote.ps1", "isBackground": true, "problemMatcher": [] }
+  ]
+}

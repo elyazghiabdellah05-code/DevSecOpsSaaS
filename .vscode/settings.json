@@ -1,0 +1,6 @@
+{
+  "files.exclude": { "**/bin": true, "**/obj": true },
+  "search.exclude": { "**/node_modules": true, "**/wwwroot/assets": true, "**/ClientApp/dist": true },
+  "dotnet.defaultSolution": "DevSecOpsSaaS.sln",
+  "files.eol": "\n"
+}

@@ -1,0 +1,124 @@
+name: DevSecOps Trivy Security Scan
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-ingest:
+    name: Trivy Scan & DevSecOpsSaaS Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem & secrets scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          format: json
+          output: trivy-results.json
+          ignore-unfixed: false
+          exit-code: "0"
+
+      - name: Map Trivy JSON to DevSecOpsSaaS /api/Rapports schema
+        run: |
+          jq -n \
+            --slurpfile report trivy-results.json \
+            --arg sha "$GITHUB_SHA" \
+            --arg branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+            --arg build "BUILD-${GITHUB_RUN_NUMBER}" \
+            '
+            def map_grav:
+              if . == "CRITICAL" then "Critique"
+              elif . == "HIGH" then "Haute"
+              elif . == "MEDIUM" then "Moyenne"
+              else "Faible" end;
+            def fallback_score:
+              if . == "CRITICAL" then 9.2
+              elif . == "HIGH" then 7.5
+              elif . == "MEDIUM" then 5.5
+              else 3.0 end;
+            def cvss_score:
+              ([.CVSS? // {} | to_entries[]? | (.value.V3Score // .value.V2Score // empty)] | max)
+              // (.Severity | fallback_score);
+            {
+              outil: "Trivy",
+              commitSha: $sha,
+              branche: $branch,
+              numeroBuild: $build,
+              vulnerabilites: [
+                ($report[0].Results // [])[] as $res |
+                (
+                  ($res.Vulnerabilities // [])[] | {
+                    cveId: (.VulnerabilityID // "TRIVY-VULN"),
+                    titre: ((.Title // .VulnerabilityID // "Vulnerabilite detectee") | .[0:240]),
+                    description: ((.Description // "Detectee automatiquement par Trivy CI/CD") | .[0:1000]),
+                    fichier: ($res.Target // "repository"),
+                    ligne: 1,
+                    package: (.PkgName // $res.Target // "inconnu"),
+                    recommandation: (if .FixedVersion then "Mettre a jour vers " + .FixedVersion else "Verifier le correctif fournisseur" end),
+                    scoreBrut: cvss_score,
+                    gravite: ((.Severity // "LOW") | map_grav)
+                  }
+                ),
+                (
+                  ($res.Secrets // [])[] | {
+                    cveId: ("SECRET-" + (.RuleID // "GENERIC")),
+                    titre: ((.Title // "Secret expose dans le depot") | .[0:240]),
+                    description: ("Secret detecte par Trivy (" + (.Category // "Secret") + ")"),
+                    fichier: ($res.Target // "repository"),
+                    ligne: (.StartLine // 1),
+                    package: ($res.Target // "repository"),
+                    recommandation: "Revoquer le secret immediatement et le deplacer dans GitHub Secrets / Vault",
+                    scoreBrut: ((.Severity // "CRITICAL") | fallback_score),
+                    gravite: ((.Severity // "CRITICAL") | map_grav)
+                  }
+                )
+              ]
+            }' > devsecops-payload.json
+
+          echo "Findings mapped: $(jq '.vulnerabilites | length' devsecops-payload.json)"
+
+      - name: Publish report to DevSecOpsSaaS & enforce security gate
+        env:
+          DEVSECOPS_API_URL: ${{ secrets.DEVSECOPS_API_URL }}
+          DEVSECOPS_API_KEY: ${{ secrets.DEVSECOPS_API_KEY }}
+        run: |
+          if [ -z "$DEVSECOPS_API_URL" ] || [ -z "$DEVSECOPS_API_KEY" ]; then
+            echo "::warning::Secrets DEVSECOPS_API_URL et DEVSECOPS_API_KEY absents : rapport non envoye (scan Trivy effectue seulement)."
+            exit 0
+          fi
+
+          ENDPOINT="${DEVSECOPS_API_URL%/}/api/Rapports"
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" -X POST "$ENDPOINT" \
+            -H "Authorization: Bearer $DEVSECOPS_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data-binary @devsecops-payload.json)
+
+          echo "DevSecOpsSaaS HTTP $HTTP_CODE"
+          jq . response.json 2>/dev/null || cat response.json
+          echo ""
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::DevSecOpsSaaS a rejete le rapport (HTTP $HTTP_CODE)."
+            exit 1
+          fi
+
+          # Porte qualite : champs reellement renvoyes par POST /api/Rapports (RapportResultatDto)
+          BLOCKED=$(jq -r '.bloquant // false' response.json)
+          ALERTS=$(jq -r '.nbAlertesGenerees // 0' response.json)
+          echo "Resultat : bloquant=$BLOCKED, alertes generees=$ALERTS"
+          if [ "$BLOCKED" = "true" ]; then
+            echo "::error::Porte qualite DevSecOpsSaaS declenchee : au moins un constat atteint le seuil d'alerte."
+            exit 1
+          fi

@@ -1,0 +1,41 @@
+# .NET
+**/bin/
+**/obj/
+**/out/
+.vs/
+*.user
+*.suo
+TestResults/
+coverage*.xml
+
+# Node / SPA (le build final est copie dans DevSecOpsSaaS/wwwroot)
+node_modules/
+**/ClientApp/dist/
+npm-debug.log*
+
+# Secrets et configuration locale : ne jamais committer
+appsettings.Development.json
+appsettings.*.local.json
+USER-SECRETS-A-IMPORTER*
+*.PRIVE
+.env
+.env.*
+!.env.example
+*.pfx
+*.key
+*.secret*
+
+# Sauvegardes et fichiers temporaires
+*.bak
+*.bak_*
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# VS Code : on garde la config partagee
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
