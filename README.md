@@ -185,8 +185,8 @@ DevSecOpsSaaS/
 | | GitHub |
 |---|---|
 | **Abdellah El Yazghi** | [@elyazghiabdellah05-code](https://github.com/elyazghiabdellah05-code) |
+| **Nasser-Eddine Achraf** | [@achrafnassereddine](https://github.com/achrafnassereddine) |
 
 Module encadré par M. Nabil El Ouardi.
-La première version du projet a été réalisée avec Nasser-Eddine Achraf.
 
 Projet pédagogique. Les identifiants et données d'exemple sont fictifs.
