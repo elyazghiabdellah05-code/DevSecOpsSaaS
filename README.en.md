@@ -180,13 +180,13 @@ DevSecOpsSaaS/
 - No login rate limiting and no two-factor authentication yet.
 - The `devsecops-scan.yml` workflow only uploads the report when the `DEVSECOPS_API_URL` and `DEVSECOPS_API_KEY` secrets are set, and the API must be reachable from the Internet.
 
-## Author
+## Authors
 
 | | GitHub |
 |---|---|
 | **Abdellah El Yazghi** | [@elyazghiabdellah05-code](https://github.com/elyazghiabdellah05-code) |
+| **Nasser-Eddine Achraf** | [@achrafnassereddine](https://github.com/achrafnassereddine) |
 
 Module supervised by Mr Nabil El Ouardi.
-The first version of the project was built together with Nasser-Eddine Achraf.
 
 Educational project. Credentials and sample data are fictitious.

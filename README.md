@@ -180,13 +180,13 @@ DevSecOpsSaaS/
 - Pas de limitation de débit sur la connexion ni d'authentification à deux facteurs pour l'instant.
 - Le workflow `devsecops-scan.yml` n'envoie le rapport que si les secrets `DEVSECOPS_API_URL` et `DEVSECOPS_API_KEY` sont définis, et l'API doit être joignable depuis Internet.
 
-## Auteur
+## Auteurs
 
 | | GitHub |
 |---|---|
 | **Abdellah El Yazghi** | [@elyazghiabdellah05-code](https://github.com/elyazghiabdellah05-code) |
+| **Nasser-Eddine Achraf** | [@achrafnassereddine](https://github.com/achrafnassereddine) |
 
 Module encadré par M. Nabil El Ouardi.
-La première version du projet a été réalisée avec Nasser-Eddine Achraf.
 
 Projet pédagogique. Les identifiants et données d'exemple sont fictifs.
