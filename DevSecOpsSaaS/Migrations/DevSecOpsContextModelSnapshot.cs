@@ -309,6 +309,9 @@ namespace DevSecOpsSaaS.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("TelegramBotToken")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("OrganisationId");
 
                     b.ToTable("Organisation", (string)null);

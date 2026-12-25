@@ -1,193 +1,192 @@
-# DevSecOpsSaaS
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="DevSecOpsSaaS/ClientApp/public/logo-horizontal-light.png">
+    <img src="DevSecOpsSaaS/ClientApp/public/logo-horizontal-dark.png" alt="DevSecOpsSaaS" width="420">
+  </picture>
+</p>
 
-Plateforme **SaaS multi-tenant** de tableau de bord de sécurité DevSecOps. Elle centralise les résultats de scans de sécurité issus de pipelines CI/CD (Trivy), les score, génère des alertes et garde une trace d'audit.
+<h2 align="center">DevSecOpsSaaS</h2>
 
-## Fonctionnalités
+<p align="center"><b>Une plateforme SaaS qui reçoit les scans de sécurité de vos pipelines CI/CD, les priorise selon le contexte du projet, alerte l'équipe SOC et trace chaque action.</b></p>
 
-- **Multi-tenant** : chaque organisation ne voit que ses propres données (filtres globaux EF Core).
-- **4 rôles** : Owner SaaS, Admin, Développeur, Analyste SOC (RBAC, réponses JSON `401` / `403`).
-- **Ingestion CI/CD** : `POST /api/Rapports` authentifié par clé API pipeline (`dso_live_*`, stockée en hash SHA-256, affichée une seule fois).
-- **Scoring** des vulnérabilités, **alertes**, **journal d'audit**.
-- **Alertes Telegram** (optionnel).
-- **Sécurité** : JWT en cookie `access_token`, BCrypt, en-têtes de sécurité (CSP, X-Frame-Options, HSTS).
-- **Pipeline GitHub Actions** : `.github/workflows/devsecops-scan.yml` (Trivy : vulnérabilités, secrets et mauvaises configurations, puis envoi à l'API et porte qualité). Un second workflow, `build.yml`, compile le backend et le frontend.
+<p align="center">
+  <a href="README.en.md">English version</a> ·
+  <img alt="build" src="https://github.com/elyazghiabdellah05-code/DevSecOpsSaaS/actions/workflows/build.yml/badge.svg">
+</p>
 
-## Stack technique
+Projet de fin d'année · 4IIR · Module Développement .NET · EMSI
 
-| Couche | Technologie |
+Un scanner comme Trivy peut remonter des centaines de constats par build, tous au même niveau d'importance. DevSecOpsSaaS les reçoit, calcule un **score pondéré** (gravité × exposition du projet), retire les doublons, repère ce qui a été corrigé ou qui est revenu, et ne dérange le SOC que pour ce qui compte.
+
+```
+Le pipeline envoie son rapport avec une clé d'API.
+La plateforme score, déduplique et crée une alerte si le seuil est atteint.
+Telegram prévient le SOC, et la réponse « bloquant » peut faire échouer le build.
+L'analyste prend l'alerte en charge ; tout est tracé dans le journal d'audit.
+```
+
+## Quatre rôles, un espace chacun
+
+| Rôle | Ce qu'il fait |
 |---|---|
-| Backend | ASP.NET Core, .NET 10 (`net10.0`), Entity Framework Core 10 |
-| Frontend | React 19 + Vite + React Router (SPA déjà compilée dans `wwwroot`) |
-| Base de données | SQL Server (`DevSecOpsDB`) |
-| Authentification | JWT (cookie) + handler API Key |
-| Tests | Playwright (E2E, scripts `.mjs`) |
+| **Owner** (propriétaire de la plateforme) | Crée les organisations clientes et leur premier Admin, configure Telegram, voit l'historique global. Connexion par clé maître, hors base de données |
+| **Admin** | Gère projets, utilisateurs (par invitation), clés d'API, paramètres de scoring, journal d'audit |
+| **Développeur** | Voit les vulnérabilités de ses projets et signale « correction en cours » |
+| **Analyste SOC** | Filtre, prend en charge et clôture les alertes, une par une ou en lot |
 
-## Structure du dépôt
+## Architecture
 
-```
-DevSecOpsSaaS/
-├── DevSecOpsSaaS/            Backend ASP.NET Core
-│   ├── Controllers/          API (Auth, Owner, Dev, SOC, Organisations, Rapports)
-│   ├── Services/             Scoring, Alertes, Audit, JWT, Telegram, Clés API
-│   ├── Security/             Handler d'authentification par clé API
-│   ├── Models/ Data/ Migrations/
-│   ├── ClientApp/            Source React (Vite)
-│   └── wwwroot/              SPA compilée (servie par Kestrel)
-├── SecurityAuditTest/        Projet de test d'audit de sécurité
-├── DevSecOpsSaaS.bak         Sauvegarde de la base (non versionnée, fournie à part)
-├── db-meta.json              Nom de la base et version SQL Server source
-├── setup-friend.ps1          Installation automatique
-├── USER-SECRETS.example.json Modèle des secrets .NET (copier en USER-SECRETS-A-IMPORTER.json)
-├── docs/                     Documents de contexte du projet
-├── .vscode/                  Tâches de build/lancement et débogage VS Code
-├── .github/workflows/        devsecops-scan.yml (Trivy) et build.yml (CI)
-└── publish-spa.ps1, run-all-tests.ps1, demo-*.mjs, telegram-remote.mjs ...
+```mermaid
+flowchart LR
+  CI["Pipeline CI/CD<br/>(GitHub Actions + Trivy)"] -->|"POST /api/Rapports<br/>clé dso_live_*"| API
+  SPA["Application React<br/>(par rôle)"] -->|"cookie JWT HttpOnly"| API
+  subgraph Serveur["ASP.NET Core (net10.0)"]
+    API["API REST + sécurité<br/>(JWT, clé d'API, RBAC)"] --> SVC["Services métier<br/>scoring · alertes · audit"]
+    SVC --> EF["EF Core<br/>filtres par organisation"]
+  end
+  EF --> DB[("SQL Server<br/>DevSecOpsDB")]
+  SVC -->|"alerte"| TG["Telegram Bot API"]
 ```
 
-## Prérequis
+Le navigateur ne parle qu'au serveur, qui sert aussi l'interface compilée (`wwwroot`). Chaque requête sur les données est filtrée automatiquement par l'organisation de l'utilisateur.
 
-| Outil | Version | Remarque |
-|---|---|---|
-| Windows | 10 / 11 | PowerShell 5.1 suffit |
-| **.NET SDK** | **10.x** | `dotnet --version` doit afficher `10.x` |
-| **SQL Server** | **2025 (v17) ou plus récent** | Express, Developer ou LocalDB. Un `.bak` ne se restaure que sur la même version ou une plus récente |
-| Node.js | 20+ | **Seulement** pour modifier `ClientApp` |
-| VS Code + C# Dev Kit | | Recommandé |
-| SQL Server Management Studio | 22 | Optionnel, pour visualiser la base |
+## Comment une vulnérabilité est notée
 
-## Installation rapide
+```
+score réel = score brut (CVSS) × facteur de gravité × facteur d'exposition
+```
 
-1. Extraire le ZIP dans un chemin court, sans espaces et hors OneDrive, par exemple `C:\DevSecOpsSaaS`.
-2. Ouvrir PowerShell dans ce dossier et lancer :
+| Gravité | Facteur | Exposition | Facteur |
+|---|---|---|---|
+| Faible | 1,0 | Interne | 1,0 |
+| Moyenne | 1,5 | Internet | 1,5 |
+| Haute | 2,0 | | |
+| Critique | 2,5 | **Seuil d'alerte** | **8** |
+
+Exemple sur un projet exposé à Internet : CVSS 9,4, gravité critique → 9,4 × 2,5 × 1,5 = **35,25**, alerte créée. Les facteurs et le seuil sont réglables par organisation.
+
+## Ce que fait l'ingestion
+
+`POST /api/Rapports` enchaîne :
+
+| Étape | Résultat |
+|---|---|
+| Clé d'API absente, invalide ou révoquée | `401` |
+| Rapport invalide (outil manquant, score hors 0–10…) | `400` |
+| Doublons dans le rapport | On garde le score le plus élevé |
+| Nouveau constat | Enregistré, score calculé |
+| Constat déjà corrigé qui revient | Rouvert (`VULN_REGRESSION`) |
+| Constat absent du build (même outil) | Passé à « corrigée » (`VULN_CORRIGEE_AUTO`) |
+| Score ≥ seuil | Alerte créée et message Telegram |
+| Réponse `201` | Contient `bloquant: true` si un constat atteint le seuil |
+
+## Sécurité
+
+| Mesure | Détail |
+|---|---|
+| **Authentification** | JWT dans un cookie `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS. Clé maître distincte pour l'Owner |
+| **Clés de pipeline** | `dso_live_<projet>_<secret>`, stockées en SHA-256, affichées une seule fois, révocables |
+| **Mots de passe** | Hachés avec BCrypt ; 10 caractères minimum à l'activation d'une invitation |
+| **Isolation** | Filtres globaux EF Core : une organisation ne voit jamais les données d'une autre |
+| **Contrôle d'accès** | Rôles vérifiés côté serveur, réponses JSON `401` et `403` |
+| **En-têtes HTTP** | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` |
+| **Traçabilité** | 28 codes d'audit (connexions, clés, alertes, scans…), exportables en CSV |
+| **Telegram** | Jeton par organisation, chiffré par Data Protection avant stockage |
+| **Aucun secret dans le dépôt** | Clés et jeton passent par les *user secrets* .NET |
+
+## Tests
+
+- **103 scénarios manuels** (11 familles), tous réussis.
+- **67 contrôles automatiques** (`npm run test:e2e`, Playwright) : pages publiques sur 5 largeurs d'écran, protection des routes, parcours des 4 rôles, menu mobile, palette de commandes, `403` entre rôles. Tous réussis.
+- **CI GitHub** : compilation du backend et du frontend à chaque push (`build.yml`) ; scan Trivy du dépôt (`devsecops-scan.yml`).
+
+## Démarrer
+
+### Prérequis
+
+| Outil | Version |
+|---|---|
+| .NET SDK | 10.x (`dotnet --version`) |
+| SQL Server | Express, Developer ou LocalDB |
+| Node.js | 20+ (seulement pour modifier l'interface ou lancer les tests) |
+| VS Code + C# Dev Kit | Recommandé |
+
+### Première installation depuis ce dépôt
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup-friend.ps1
-```
+git clone https://github.com/elyazghiabdellah05-code/DevSecOpsSaaS.git
+cd DevSecOpsSaaS\DevSecOpsSaaS
 
-Le script :
-- détecte SQL Server (`.\SQLEXPRESS`, `localhost`, `(localdb)\MSSQLLocalDB`),
-- restaure la base `DevSecOpsDB` avec toutes les données,
-- met à jour la chaîne de connexion dans `appsettings*.json`,
-- importe les User Secrets,
-- approuve le certificat HTTPS de développement,
-- démarre l'application sur **https://localhost:7263**.
+# 1. Secrets (jamais dans un fichier du dépôt)
+dotnet user-secrets set "Jwt:Key" "une-chaine-aleatoire-d-au-moins-32-caracteres"
+dotnet user-secrets set "SaasOwner:MasterKey" "votre-cle-maitre"
+# optionnel : dotnet user-secrets set "Telegram:BotToken" "<jeton BotFather>"
 
-Instance SQL non détectée :
+# 2. Base de données (adaptez la chaîne dans appsettings.json si besoin)
+dotnet ef database update
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup-friend.ps1 -SqlServer "NOM_DU_SERVEUR"
-```
-
-> **Ne relancez pas `setup-friend.ps1` après la première installation** : il restaure la base et écrase vos données.
-
-## Lancer l'application (usage quotidien)
-
-```powershell
-cd C:\DevSecOpsSaaS\DevSecOpsSaaS
+# 3. Lancer
 dotnet run --launch-profile https
 ```
 
-| Action | Commande |
-|---|---|
-| Lancement avec rechargement auto | `dotnet watch run --launch-profile https` |
-| Compilation seule | `dotnet build` |
-| Arrêt | `Ctrl + C` |
+Ouvrez `https://localhost:7263/owner/login`, entrez la clé maître, puis créez une organisation dans la console : elle crée son premier Admin. Connectez-vous ensuite sur `/login`.
 
-Depuis VS Code : ouvrir le dossier `C:\DevSecOpsSaaS`, ouvrir un terminal (`Ctrl + ù` ou ``Ctrl + ` ``) et lancer les commandes ci-dessus, ou appuyer sur `F5` après `.NET: Generate Assets for Build and Debug`.
+Si `dotnet ef` est absent : `dotnet tool install --global dotnet-ef`. Si le certificat HTTPS est refusé : `dotnet dev-certs https --trust`.
 
-URLs : `https://localhost:7263` (HTTPS) et `http://localhost:5108` (HTTP).
+Dans VS Code, `F5` lance l'API ; *Terminal > Exécuter la tâche* propose Vite, la publication de l'interface et les tests.
 
-## Comptes de démonstration
-
-> Réservés au développement local. À changer avant tout déploiement.
-
-| Rôle | Page de connexion | Identifiants |
-|---|---|---|
-| SaaS Owner | `/owner/login` | Master Key : `owner_master_devsecops_2026_secret!` |
-| Admin | `/login` | `admin@nexus-sec.ma` / `Admin@Nexus2026!` |
-| Développeur | `/login` | `dev@nexus-sec.ma` / `Dev@Nexus2026!` |
-| Analyste SOC | `/login` | `soc@nexus-sec.ma` / `Soc@Nexus2026!` |
-
-Pages utiles côté Admin : `/admin/dashboard`, `/admin/parametres`, `/admin/cles-api`.
-
-## Base de données
-
-- Nom : `DevSecOpsDB`
-- Chaîne de connexion (exemple) :
-  `Server=.\SQLEXPRESS;Database=DevSecOpsDB;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True`
-- **SSMS** : serveur `.\SQLEXPRESS`, authentification Windows, cocher *Trust server certificate*.
-- **Schéma seul** (sans données ni comptes), si votre SQL Server est trop ancien pour le `.bak` :
-
-```powershell
-cd DevSecOpsSaaS
-dotnet ef database update
-```
-
-## Tester l'ingestion CI/CD
-
-1. Se connecter en Admin et ouvrir `/admin/cles-api`.
-2. Générer une clé `dso_live_...` (copiez-la tout de suite, elle n'est plus affichée ensuite).
-3. Envoyer un rapport :
-
-```powershell
-$body = '{"outil":"Trivy","commitSha":"abc12345","branche":"main","numeroBuild":"local-1","vulnerabilites":[]}'
-Invoke-RestMethod -Method Post -Uri https://localhost:7263/api/rapports `
-  -Headers @{ Authorization = "Bearer dso_live_VOTRE_CLE" } `
-  -ContentType "application/json" -Body $body
-```
-
-Pour la CI GitHub, définir les secrets `DEVSECOPS_API_URL` et `DEVSECOPS_API_KEY`.
-
-## Modifier le frontend React
+### Interface (React + Vite)
 
 ```powershell
 cd DevSecOpsSaaS\ClientApp
-npm install          # une seule fois
-npm run dev          # serveur de dev Vite
-npm run build        # génère dist\
+npm install
+npm run dev        # serveur de développement
+npm run build      # puis copier dist\ dans wwwroot (ou lancer publish-spa.ps1)
 ```
 
-Copier ensuite le contenu de `dist\` dans `DevSecOpsSaaS\wwwroot`, puis recharger le navigateur avec `Ctrl + Shift + R`. Le script `publish-spa.ps1` (à lancer depuis la racine du dépôt) automatise ces étapes ; il est aussi disponible dans VS Code via *Terminal > Exécuter la tâche*.
+## La démo
 
-## Alertes Telegram (optionnel)
+1. **Créer une clé d'API** : en Admin, `/admin/cles-api`, puis copier la clé tout de suite.
+2. **Jouer le pipeline** :
+   ```powershell
+   $env:DSO_API_KEY = "dso_live_..."
+   .\DevSecOpsSaaS\Scripts\Demo-CiCd-Trivy.ps1
+   ```
+   Attendu : `401`, puis `400`, puis `201` avec `bloquant : True`.
+3. **Traiter l'alerte** : en SOC, prendre en charge puis clôturer ; le message arrive sur Telegram si le robot est configuré.
+4. **Vérifier la trace** : en Admin, `/admin/historique`.
 
-Le token Telegram stocké en base est chiffré avec la clé Windows (DPAPI) de la machine d'origine : il ne se déchiffre pas sur un autre PC. L'application fonctionne normalement sans.
+## Organisation du dépôt
 
-Pour activer les alertes :
-1. Créer un bot avec `@BotFather` et récupérer son token.
-2. Enregistrer le token dans `/owner/console`.
-3. Renseigner votre Chat ID dans `/admin/parametres`.
+```
+DevSecOpsSaaS/
+├── DevSecOpsSaaS/          Serveur ASP.NET Core (Controllers, Services, Models, Data, Migrations)
+│   ├── ClientApp/          Interface React (Vite)
+│   ├── wwwroot/            Interface compilée, servie par Kestrel
+│   ├── Database/           Scripts SQL (schéma et données d'exemple)
+│   └── Scripts/            Simulateur de pipeline (Demo-CiCd-Trivy.ps1)
+├── SecurityAuditTest/      Sonde d'audit de sécurité
+├── .github/workflows/      build.yml (CI) et devsecops-scan.yml (Trivy + envoi à l'API)
+├── .vscode/                Tâches et débogage
+├── docs/                   Documents de contexte
+└── e2e-suite.mjs, viewport-audit.mjs, demo-day.mjs, telegram-remote.mjs ...
+```
 
-Ne jamais utiliser le même token sur deux machines avec `start-telegram-remote.ps1` (erreur `409 Conflict`).
+## Limites
 
-## Lancer depuis VS Code
+- Testé en local ; un déploiement public demande un hébergement, un certificat et une gestion des secrets.
+- Le jeton Telegram stocké en base est chiffré avec la machine d'origine : il faut le ressaisir sur un autre poste.
+- Un même jeton de robot ne peut être interrogé que par un poste à la fois (sinon erreur `409` de Telegram).
+- Pas de limitation de débit sur la connexion ni d'authentification à deux facteurs pour l'instant.
+- Le workflow `devsecops-scan.yml` n'envoie le rapport que si les secrets `DEVSECOPS_API_URL` et `DEVSECOPS_API_KEY` sont définis, et l'API doit être joignable depuis Internet.
 
-Ouvrir le dossier à la racine, installer les extensions recommandées, puis :
-- `F5` : compile et lance l'API sur `https://localhost:7263` ;
-- *Terminal > Exécuter la tâche* : `run`, `spa: dev (Vite)`, `spa: build + déploiement dans wwwroot`, `tests E2E (Playwright)`, `Telegram : télécommande de démo`.
+## Auteur
 
-Les scripts Playwright (`e2e-suite.mjs`, etc.) demandent `npm install` à la racine, une seule fois.
-
-## Dépannage
-
-| Problème | Solution |
+| | GitHub |
 |---|---|
-| `dotnet --version` n'affiche pas `10.x` | Installer le **.NET 10 SDK** |
-| Instance SQL non détectée | Relancer avec `-SqlServer "NOM"` |
-| `Version SQL Server trop ancienne` | Installer SQL Server 2025 Express, ou utiliser `dotnet ef database update` |
-| `sqlcmd` : « certificate chain not trusted » | Ajouter l'option `-C` |
-| Avertissement de certificat HTTPS | `dotnet dev-certs https --trust` puis redémarrer le navigateur |
-| Page blanche ou ancienne version | `Ctrl + Shift + R` |
-| Port déjà utilisé | Arrêter l'ancienne instance (`Ctrl + C`) |
+| **Abdellah El Yazghi** | [@elyazghiabdellah05-code](https://github.com/elyazghiabdellah05-code) |
 
-## Bonnes pratiques de sécurité
+Module encadré par M. Nabil El Ouardi.
+La première version du projet a été réalisée avec Nasser-Eddine Achraf.
 
-- Les comptes et la Master Key ci-dessus sont des **valeurs de démo**.
-- Ne jamais committer `USER-SECRETS-A-IMPORTER.json`, `appsettings.Development.json`, un jeton Telegram ni de clés `dso_live_*` (le `.gitignore` les exclut). Le jeton Telegram se règle dans `/owner/console`, ou via `dotnet user-secrets set "Telegram:BotToken" "..."`.
-- Si un jeton a déjà été publié, le **révoquer** dans `@BotFather` (`/revoke`) : le supprimer des fichiers ne l'enlève pas de l'historique Git.
-- Les clés pipeline sont stockées en SHA-256 et ne sont affichées qu'une fois.
-
-## Auteurs
-
-- **Abdellah Elyazghi**
-- **Nasser-Eddine Achraf**
+Projet pédagogique. Les identifiants et données d'exemple sont fictifs.
