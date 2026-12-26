@@ -1,22 +1,66 @@
-# DevSecOpsSaaS - Lancement en 1 commande
+# DevSecOpsSaaS - Guide de lancement
 
 ## Prerequis
 - .NET 10 SDK
-- SQL Server (Express, Developer ou LocalDB, meme version ou plus recente)
+- SQL Server (Express, Developer ou LocalDB)
+- Node.js 22 (uniquement pour recompiler l'interface React)
 
-## Demarrage (1 seule commande)
-1. Extrais tout le ZIP dans un dossier (ex: C:\DevSecOpsSaaS).
-2. Ouvre PowerShell dans ce dossier et lance :
+## 1. Recuperer le projet
+```powershell
+git clone https://github.com/elyazghiabdellah05-code/DevSecOpsSaaS.git
+cd DevSecOpsSaaS\DevSecOpsSaaS
+```
 
-   powershell -ExecutionPolicy Bypass -File .\setup-friend.ps1
+## 2. Definir les secrets (jamais dans Git)
+Les secrets se definissent avec `dotnet user-secrets`. Le fichier
+`USER-SECRETS.example.json` (a la racine) liste les cles attendues.
 
-Le script detecte automatiquement SQL Server, restaure la base complete (avec tous les comptes et donnees), met a jour appsettings.json, approuve le certificat HTTPS et lance https://localhost:7263.
+```powershell
+dotnet user-secrets set "Jwt:Key" "<chaine-aleatoire-d-au-moins-32-caracteres>"
+dotnet user-secrets set "SaasOwner:MasterKey" "<cle-maitre-de-votre-choix>"
+```
 
-## Comptes de demo
-- Owner (/owner/login) : owner_master_devsecops_2026_secret!
-- Admin (/login)       : admin@nexus-sec.ma / Admin@Nexus2026!
-- Developpeur (/login) : dev@nexus-sec.ma / Dev@Nexus2026!
-- Analyste SOC (/login): soc@nexus-sec.ma / Soc@Nexus2026!
+Le token du bot Telegram n'est pas un secret de configuration : il se saisit
+dans la console SaaS Owner (/owner/console), puis il est stocke par organisation.
 
-## Depuis GitHub
-Le fichier `DevSecOpsSaaS.bak` et les secrets ne sont pas dans le depot. Sans le `.bak`, creez la base avec `dotnet ef database update` (dans `DevSecOpsSaaS\DevSecOpsSaaS`) ou avec `DevSecOpsSaaS\Database\01_CreateSchema.sql` puis `02_SeedData.sql`.
+## 3. Creer la base de donnees
+Option A (recommandee), avec Entity Framework :
+```powershell
+dotnet ef database update
+```
+Option B, avec les scripts SQL du depot :
+`Database\01_CreateSchema.sql` puis `Database\02_SeedData.sql`.
+
+La chaine de connexion par defaut vise `.\SQLEXPRESS` (base `DevSecOpsDB`).
+Adaptez `ConnectionStrings:DefaultConnection` si votre instance est differente.
+
+## 4. Lancer l'application
+```powershell
+dotnet run --launch-profile https
+```
+Ouvrez ensuite https://localhost:7263
+
+## 5. Premiers pas
+Une base neuve ne contient pas de comptes utilisateur :
+1. Connectez-vous au portail Owner (`/owner/login`) avec la cle
+   `SaasOwner:MasterKey` definie a l'etape 2.
+2. Creez une organisation : un lien d'activation a usage unique est genere.
+3. Ouvrez ce lien pour creer le compte Administrateur de l'organisation.
+4. L'Administrateur cree ensuite les comptes Developpeur et Analyste SOC,
+   puis une cle API CI/CD (`/admin/cles-api`).
+
+## Interface React (facultatif)
+Les fichiers compiles ne sont pas suivis dans Git. Pour les regenerer :
+```powershell
+.\publish-spa.ps1
+```
+
+## Tests et demonstration
+```powershell
+npm install
+npm run test:e2e
+$env:DSO_OWNER_PASS = "<votre SaasOwner:MasterKey>"
+npm run demo
+```
+Ces scripts utilisent les comptes de la base de demonstration de l'auteur.
+Adaptez-les avec les variables `DSO_ADMIN_EMAIL`, `DSO_ADMIN_PASS`, etc.

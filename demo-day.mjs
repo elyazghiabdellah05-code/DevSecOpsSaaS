@@ -18,7 +18,7 @@ const rotateExposed = process.env.DSO_ROTATE_EXPOSED === '1';
 const demoKeyFile = path.join(os.homedir(), 'Desktop', 'devsecops-demo-key.txt');
 
 const CREDS = {
-  ownerPass:  process.env.DSO_OWNER_PASS  || 'owner_master_devsecops_2026_secret!',
+  ownerPass:  process.env.DSO_OWNER_PASS  || '',
   adminEmail: process.env.DSO_ADMIN_EMAIL || 'admin@nexus-sec.ma',
   adminPass:  process.env.DSO_ADMIN_PASS  || 'Admin@Nexus2026!',
   devEmail:   process.env.DSO_DEV_EMAIL   || 'dev@nexus-sec.ma',
