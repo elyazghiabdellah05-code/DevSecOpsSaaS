@@ -101,12 +101,35 @@ jobs:
           fi
 
           ENDPOINT="${DEVSECOPS_API_URL%/}/api/Rapports"
-          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" -X POST "$ENDPOINT" \
+          CURL_EXIT=0
+          HTTP_CODE=$(curl -sS --connect-timeout 10 --max-time 60 -o response.json -w "%{http_code}" -X POST "$ENDPOINT" \
             -H "Authorization: Bearer $DEVSECOPS_API_KEY" \
             -H "Content-Type: application/json" \
-            --data-binary @devsecops-payload.json)
+            --data-binary @devsecops-payload.json) || CURL_EXIT=$?
 
-          echo "DevSecOpsSaaS HTTP $HTTP_CODE"
+          echo "DevSecOpsSaaS HTTP $HTTP_CODE (curl $CURL_EXIT)"
+
+          # Serveur eteint ou injoignable : avertissement seulement, la porte qualite n'est pas evaluee.
+          # curl : 6 DNS, 7 connexion refusee, 28 delai depasse, 35/52/56 connexion coupee
+          # HTTP : 502-504 passerelle, 520-524 et 530 tunnel Cloudflare sans serveur
+          SERVEUR_ETEINT=false
+          case "$CURL_EXIT" in
+            0) ;;
+            6|7|28|35|52|56) SERVEUR_ETEINT=true ;;
+            *)
+              echo "::error::Envoi du rapport impossible (erreur curl $CURL_EXIT)."
+              exit 1
+              ;;
+          esac
+          case "$HTTP_CODE" in
+            502|503|504|520|521|522|523|524|530) SERVEUR_ETEINT=true ;;
+          esac
+          if [ "$SERVEUR_ETEINT" = "true" ]; then
+            echo "::warning::Serveur DevSecOpsSaaS injoignable (HTTP $HTTP_CODE, curl $CURL_EXIT) : rapport non envoye, porte qualite NON evaluee."
+            echo "Serveur DevSecOpsSaaS injoignable : scan Trivy effectue, mais porte qualite **non evaluee**." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
           jq . response.json 2>/dev/null || cat response.json
           echo ""
 
