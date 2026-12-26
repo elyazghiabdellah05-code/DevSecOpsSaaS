@@ -6,6 +6,7 @@ using DevSecOpsSaaS.Models.Enums;
 using DevSecOpsSaaS.Security;
 using DevSecOpsSaaS.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,10 @@ builder.Services.AddDbContext<DevSecOpsContext>((serviceProvider, options) =>
 
 // 2. Services metier, audit & securite
 builder.Services.AddSingleton<JwtService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<LimiteurConnexion>();
+builder.Services.AddSingleton<SessionOwnerService>();
+builder.Services.AddSingleton<AccesOwnerService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<InvitationService>();
 builder.Services.AddScoped<CleApiService>();
@@ -228,7 +233,16 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+// Derriere un tunnel ou un proxy local, la vraie adresse du client est dans X-Forwarded-For.
+// Par defaut, seul un proxy sur la machine elle-meme (loopback) est cru.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {

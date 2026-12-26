@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Security.Cryptography;
-using System.Text;
 using DevSecOpsSaaS.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,22 +11,24 @@ namespace DevSecOpsSaaS.Controllers;
 [Route("api/owner/auth")]
 public class OwnerAuthApiController : ControllerBase
 {
-    private const string OwnerCookieName = "saas_owner_session";
-    private readonly IConfiguration _configuration;
+    private readonly AccesOwnerService _accesOwner;
+    private readonly SessionOwnerService _sessions;
     private readonly AuditService _auditService;
 
     public OwnerAuthApiController(
-        IConfiguration configuration,
+        AccesOwnerService accesOwner,
+        SessionOwnerService sessions,
         AuditService auditService)
     {
-        _configuration = configuration;
+        _accesOwner = accesOwner;
+        _sessions = sessions;
         _auditService = auditService;
     }
 
     [HttpGet("status")]
     public IActionResult Status()
     {
-        return Ok(new { authenticated = EstProprietaireAuthentifie() });
+        return Ok(new { authenticated = _accesOwner.SessionValide(Request) });
     }
 
     [HttpPost("login")]
@@ -36,36 +36,32 @@ public class OwnerAuthApiController : ControllerBase
         [FromBody] OwnerLoginRequest request,
         CancellationToken cancellationToken)
     {
-        string? masterKey = _configuration["SaasOwner:MasterKey"];
-        if (string.IsNullOrWhiteSpace(masterKey))
+        if (_accesOwner.VerifierCle(request.MasterKey, HttpContext) is { } erreur)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            // Un essai bloque n'est pas journalise : sinon l'attaquant remplirait le journal.
+            if (erreur is UnauthorizedObjectResult)
             {
-                message = "SaasOwner:MasterKey n'est pas configure dans user-secrets."
-            });
+                await _auditService.EnregistrerAsync(
+                    "AUTHENTIFICATION",
+                    "OWNER_LOGIN_ECHOUE",
+                    "Portail SaaS Owner (API)",
+                    "Tentative d'authentification avec cle maitre invalide.",
+                    null,
+                    null,
+                    "Inconnu",
+                    cancellationToken: cancellationToken);
+            }
+
+            return erreur;
         }
 
-        if (!ComparerTempsConstant(request.MasterKey.Trim(), masterKey))
-        {
-            await _auditService.EnregistrerAsync(
-                "AUTHENTIFICATION",
-                "OWNER_LOGIN_ECHOUE",
-                "Portail SaaS Owner (API)",
-                "Tentative d'authentification avec cle maitre invalide.",
-                null,
-                null,
-                "Inconnu",
-                cancellationToken: cancellationToken);
-
-            return Unauthorized(new { message = "Cle maitre proprietaire invalide." });
-        }
-
-        Response.Cookies.Append(OwnerCookieName, CalculerSignatureOwner(masterKey), new CookieOptions
+        var (jeton, expiration) = _sessions.Creer();
+        Response.Cookies.Append(SessionOwnerService.NomCookie, jeton, new CookieOptions
         {
             HttpOnly = true,
             Secure = Request.IsHttps,
             SameSite = SameSiteMode.Strict,
-            Expires = DateTimeOffset.UtcNow.AddHours(4)
+            Expires = expiration
         });
 
         await _auditService.EnregistrerAsync(
@@ -84,7 +80,8 @@ public class OwnerAuthApiController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
-        Response.Cookies.Delete(OwnerCookieName, new CookieOptions
+        _sessions.Revoquer(Request.Cookies[SessionOwnerService.NomCookie]);
+        Response.Cookies.Delete(SessionOwnerService.NomCookie, new CookieOptions
         {
             HttpOnly = true,
             Secure = Request.IsHttps,
@@ -92,32 +89,6 @@ public class OwnerAuthApiController : ControllerBase
         });
 
         return Ok(new { authenticated = false });
-    }
-
-    private bool EstProprietaireAuthentifie()
-    {
-        string? masterKey = _configuration["SaasOwner:MasterKey"];
-        if (string.IsNullOrWhiteSpace(masterKey))
-            return false;
-
-        if (!Request.Cookies.TryGetValue(OwnerCookieName, out string? cookieVal)
-            || string.IsNullOrWhiteSpace(cookieVal))
-            return false;
-
-        return ComparerTempsConstant(cookieVal, CalculerSignatureOwner(masterKey));
-    }
-
-    private static string CalculerSignatureOwner(string masterKey)
-    {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"DevSecOpsSaaS.Owner::{masterKey}"));
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-
-    private static bool ComparerTempsConstant(string a, string b)
-    {
-        byte[] ba = Encoding.UTF8.GetBytes(a);
-        byte[] bb = Encoding.UTF8.GetBytes(b);
-        return ba.Length == bb.Length && CryptographicOperations.FixedTimeEquals(ba, bb);
     }
 
     public class OwnerLoginRequest

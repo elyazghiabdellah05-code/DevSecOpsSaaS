@@ -19,17 +19,20 @@ public class AuthApiController : ControllerBase
     private readonly JwtService _jwtService;
     private readonly ContexteOrganisation _contexteOrganisation;
     private readonly AuditService _auditService;
+    private readonly LimiteurConnexion _limiteur;
 
     public AuthApiController(
         DevSecOpsContext dbContext,
         JwtService jwtService,
         ContexteOrganisation contexteOrganisation,
-        AuditService auditService)
+        AuditService auditService,
+        LimiteurConnexion limiteur)
     {
         _dbContext = dbContext;
         _jwtService = jwtService;
         _contexteOrganisation = contexteOrganisation;
         _auditService = auditService;
+        _limiteur = limiteur;
     }
 
     [HttpGet("me")]
@@ -74,6 +77,10 @@ public class AuthApiController : ControllerBase
         CancellationToken cancellationToken)
     {
         string emailNormalise = request.Email.Trim().ToLowerInvariant();
+        string adresse = AccesOwnerService.AdresseClient(HttpContext);
+
+        if (!_limiteur.TenterEssai(emailNormalise, adresse, out TimeSpan attente))
+            return AccesOwnerService.TropDEssais(Response, attente);
 
         var utilisateur = await _dbContext.Utilisateurs
             .IgnoreQueryFilters()
@@ -101,6 +108,7 @@ public class AuthApiController : ControllerBase
             return Unauthorized(new { message = "Identifiants invalides ou compte desactive." });
         }
 
+        _limiteur.SignalerReussite(emailNormalise, adresse);
         DeposerCookieJwt(utilisateur, utilisateur.Role.Code);
 
         string? organisationNom = await _dbContext.Organisations

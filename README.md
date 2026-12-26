@@ -87,6 +87,8 @@ Exemple sur un projet exposé à Internet : CVSS 9,4, gravité critique → 9,4 
 | **Authentification** | JWT dans un cookie `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS. Clé maître distincte pour l'Owner |
 | **Clés de pipeline** | `dso_live_<projet>_<secret>`, stockées en SHA-256, affichées une seule fois, révocables |
 | **Mots de passe** | Hachés avec BCrypt ; 10 caractères minimum à l'activation d'une invitation |
+| **Essais de connexion** | 5 essais par compte et par adresse IP, 20 par adresse IP, puis blocage jusqu'à 15 min (`429`). Valable aussi pour la clé maître |
+| **Session Owner** | Jeton aléatoire, expire côté serveur après 4 h, annulé à la déconnexion |
 | **Isolation** | Filtres globaux EF Core : une organisation ne voit jamais les données d'une autre |
 | **Contrôle d'accès** | Rôles vérifiés côté serveur, réponses JSON `401` et `403` |
 | **En-têtes HTTP** | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` |
@@ -98,7 +100,8 @@ Exemple sur un projet exposé à Internet : CVSS 9,4, gravité critique → 9,4 
 
 - **103 scénarios manuels** (11 familles), tous réussis.
 - **67 contrôles automatiques** (`npm run test:e2e`, Playwright) : pages publiques sur 5 largeurs d'écran, protection des routes, parcours des 4 rôles, menu mobile, palette de commandes, `403` entre rôles. Tous réussis.
-- **CI GitHub** : compilation du backend et du frontend à chaque push (`build.yml`) ; scan Trivy du dépôt (`devsecops-scan.yml`).
+- **Tests .NET** (`dotnet test`, xUnit) : limite des essais, session Owner, calcul du score, isolation entre organisations et routes de connexion.
+- **CI GitHub** : compilation du backend et du frontend, et tests .NET, à chaque push (`build.yml`) ; scan Trivy du dépôt (`devsecops-scan.yml`).
 
 ## Démarrer
 
