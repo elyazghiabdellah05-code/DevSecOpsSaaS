@@ -31,7 +31,17 @@ jobs:
           skip-dirs: docs/exemple-code-vulnerable
           exit-code: "0"
 
+      - name: Show scan summary
+        run: |
+          jq -r '
+            [.Results[]? | (.Vulnerabilities[]?, .Secrets[]?, .Misconfigurations[]?) | .Severity] as $s
+            | "### Resultat du scan Trivy", "", "| Gravite | Constats |", "|---|---|",
+              ("CRITICAL", "HIGH", "MEDIUM", "LOW" | . as $g | "| \($g) | \([$s[] | select(. == $g)] | length) |")
+          ' trivy-results.json >> "$GITHUB_STEP_SUMMARY"
+
+      # Envoi au serveur DevSecOpsSaaS : seulement au lancement manuel (Actions > Run workflow), pour les demos.
       - name: Map Trivy JSON to DevSecOpsSaaS /api/Rapports schema
+        if: github.event_name == 'workflow_dispatch'
         run: |
           jq -n \
             --slurpfile report trivy-results.json \
@@ -91,6 +101,7 @@ jobs:
           echo "Findings mapped: $(jq '.vulnerabilites | length' devsecops-payload.json)"
 
       - name: Publish report to DevSecOpsSaaS & enforce security gate
+        if: github.event_name == 'workflow_dispatch'
         env:
           DEVSECOPS_API_URL: ${{ secrets.DEVSECOPS_API_URL }}
           DEVSECOPS_API_KEY: ${{ secrets.DEVSECOPS_API_KEY }}
