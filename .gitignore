@@ -39,3 +39,6 @@ Thumbs.db
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+# Build React compile (regenere par publish-spa.ps1)
+DevSecOpsSaaS/wwwroot/
