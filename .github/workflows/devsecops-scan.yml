@@ -28,6 +28,7 @@ jobs:
           format: json
           output: trivy-results.json
           ignore-unfixed: false
+          skip-dirs: docs/exemple-code-vulnerable
           exit-code: "0"
 
       - name: Map Trivy JSON to DevSecOpsSaaS /api/Rapports schema
