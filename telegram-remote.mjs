@@ -125,7 +125,8 @@ function localHttpsRequest(method, urlPath, headers = {}, bodyStr = null, timeou
         path: parsed.pathname + parsed.search,
         method,
         headers: reqHeaders,
-        rejectUnauthorized: false,
+        // Certificat de dev .NET auto-signé: on ne désactive la vérification que pour la machine locale.
+        rejectUnauthorized: !['localhost', '127.0.0.1', '::1'].includes(parsed.hostname),
         timeout: timeoutMs,
       },
       (res) => {
