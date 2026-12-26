@@ -87,6 +87,8 @@ Example on an Internet-exposed project: CVSS 9.4, critical severity → 9.4 × 2
 | **Authentication** | JWT in an `HttpOnly`, `SameSite=Strict` cookie, `Secure` over HTTPS. Separate master key for the Owner |
 | **Pipeline keys** | `dso_live_<project>_<secret>`, stored as SHA-256, shown once, revocable |
 | **Passwords** | Hashed with BCrypt; 10 characters minimum when accepting an invitation |
+| **Sign-in attempts** | 5 attempts per account and IP address, 20 per IP address, then blocked for up to 15 min (`429`). Also applies to the master key |
+| **Owner session** | Random token, expires on the server after 4 h, cancelled at sign-out |
 | **Isolation** | EF Core global query filters: an organisation never sees another one's data |
 | **Access control** | Roles checked server-side, JSON `401` and `403` answers |
 | **HTTP headers** | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` |
@@ -98,7 +100,8 @@ Example on an Internet-exposed project: CVSS 9.4, critical severity → 9.4 × 2
 
 - **103 manual scenarios** (11 families), all passing.
 - **67 automated checks** (`npm run test:e2e`, Playwright): public pages at 5 screen widths, route protection, the 4 role journeys, mobile menu, command palette, `403` between roles. All passing.
-- **GitHub CI**: backend and frontend build on every push (`build.yml`); Trivy scan of the repository (`devsecops-scan.yml`).
+- **.NET tests** (`dotnet test`, xUnit): attempt limit, Owner session, scoring, isolation between organisations and sign-in routes.
+- **GitHub CI**: backend and frontend build, plus .NET tests, on every push (`build.yml`); Trivy scan of the repository (`devsecops-scan.yml`).
 
 ## Getting started
 

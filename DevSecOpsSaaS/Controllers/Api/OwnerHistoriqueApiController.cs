@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using DevSecOpsSaaS.Data;
+using DevSecOpsSaaS.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,18 +12,15 @@ namespace DevSecOpsSaaS.Controllers.Api;
 [Route("api/owner/historique")]
 public class OwnerHistoriqueApiController : ControllerBase
 {
-    private const string OwnerCookieName = "saas_owner_session";
-    private const string OwnerKeyHeader = "X-Owner-Key";
-
     private readonly DevSecOpsContext _dbContext;
-    private readonly IConfiguration _configuration;
+    private readonly AccesOwnerService _accesOwner;
 
     public OwnerHistoriqueApiController(
         DevSecOpsContext dbContext,
-        IConfiguration configuration)
+        AccesOwnerService accesOwner)
     {
         _dbContext = dbContext;
-        _configuration = configuration;
+        _accesOwner = accesOwner;
     }
 
     [HttpGet]
@@ -73,39 +69,5 @@ public class OwnerHistoriqueApiController : ControllerBase
         return Ok(new { evenements = entrees });
     }
 
-    private IActionResult? VerifierAccesOwner()
-    {
-        string? masterKey = _configuration["SaasOwner:MasterKey"];
-        if (string.IsNullOrWhiteSpace(masterKey))
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "SaasOwner:MasterKey non configure." });
-
-        if (Request.Headers.TryGetValue(OwnerKeyHeader, out var headerValues))
-        {
-            string? provided = headerValues.FirstOrDefault()?.Trim();
-            if (!string.IsNullOrEmpty(provided) && ComparerTempsConstant(provided, masterKey))
-                return null;
-        }
-
-        if (Request.Cookies.TryGetValue(OwnerCookieName, out string? cookieVal)
-            && !string.IsNullOrWhiteSpace(cookieVal)
-            && ComparerTempsConstant(cookieVal, CalculerSignatureOwner(masterKey)))
-        {
-            return null;
-        }
-
-        return Unauthorized(new { message = "Authentification SaaS Owner requise." });
-    }
-
-    private static string CalculerSignatureOwner(string masterKey)
-    {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"DevSecOpsSaaS.Owner::{masterKey}"));
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-
-    private static bool ComparerTempsConstant(string a, string b)
-    {
-        byte[] ba = Encoding.UTF8.GetBytes(a);
-        byte[] bb = Encoding.UTF8.GetBytes(b);
-        return ba.Length == bb.Length && CryptographicOperations.FixedTimeEquals(ba, bb);
-    }
+    private IActionResult? VerifierAccesOwner() => _accesOwner.Verifier(HttpContext);
 }

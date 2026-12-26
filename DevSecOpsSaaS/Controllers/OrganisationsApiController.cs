@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Security.Cryptography;
-using System.Text;
 using DevSecOpsSaaS.Data;
 using DevSecOpsSaaS.Models;
 using DevSecOpsSaaS.Models.Enums;
@@ -18,23 +16,21 @@ namespace DevSecOpsSaaS.Controllers;
 [Route("api/organisations")]
 public class OrganisationsApiController : ControllerBase
 {
-    private const string OwnerCookieName = "saas_owner_session";
-    private const string OwnerKeyHeader = "X-Owner-Key";
     private const string ProtectorPurpose = "DevSecOpsSaaS.TelegramBotToken.v1";
 
     private readonly DevSecOpsContext _dbContext;
-    private readonly IConfiguration _configuration;
+    private readonly AccesOwnerService _accesOwner;
     private readonly IDataProtector _tokenProtector;
     private readonly AuditService _auditService;
 
     public OrganisationsApiController(
         DevSecOpsContext dbContext,
-        IConfiguration configuration,
+        AccesOwnerService accesOwner,
         IDataProtectionProvider dataProtectionProvider,
         AuditService auditService)
     {
         _dbContext = dbContext;
-        _configuration = configuration;
+        _accesOwner = accesOwner;
         _tokenProtector = dataProtectionProvider.CreateProtector(ProtectorPurpose);
         _auditService = auditService;
     }
@@ -361,49 +357,7 @@ public class OrganisationsApiController : ControllerBase
         return NoContent();
     }
 
-    private IActionResult? VerifierAccesOwner()
-    {
-        string? masterKey = _configuration["SaasOwner:MasterKey"];
-        if (string.IsNullOrWhiteSpace(masterKey))
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
-            {
-                message = "SaasOwner:MasterKey n'est pas configure dans user-secrets."
-            });
-        }
-
-        if (Request.Headers.TryGetValue(OwnerKeyHeader, out var headerValues))
-        {
-            string? provided = headerValues.FirstOrDefault()?.Trim();
-            if (!string.IsNullOrEmpty(provided) && ComparerTempsConstant(provided, masterKey))
-                return null;
-        }
-
-        if (Request.Cookies.TryGetValue(OwnerCookieName, out string? cookieVal)
-            && !string.IsNullOrWhiteSpace(cookieVal)
-            && ComparerTempsConstant(cookieVal, CalculerSignatureOwner(masterKey)))
-        {
-            return null;
-        }
-
-        return Unauthorized(new
-        {
-            message = "Authentification SaaS Owner requise : fournissez l'en-tete X-Owner-Key ou connectez-vous sur /owner/login."
-        });
-    }
-
-    private static string CalculerSignatureOwner(string masterKey)
-    {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"DevSecOpsSaaS.Owner::{masterKey}"));
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-
-    private static bool ComparerTempsConstant(string a, string b)
-    {
-        byte[] ba = Encoding.UTF8.GetBytes(a);
-        byte[] bb = Encoding.UTF8.GetBytes(b);
-        return ba.Length == bb.Length && CryptographicOperations.FixedTimeEquals(ba, bb);
-    }
+    private IActionResult? VerifierAccesOwner() => _accesOwner.Verifier(HttpContext);
 
     public class CreateOrganisationRequest
     {

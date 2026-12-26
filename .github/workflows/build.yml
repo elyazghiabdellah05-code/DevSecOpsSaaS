@@ -22,6 +22,8 @@ jobs:
         run: dotnet restore DevSecOpsSaaS.sln
       - name: Build
         run: dotnet build DevSecOpsSaaS.sln --no-restore -c Release
+      - name: Test
+        run: dotnet test DevSecOpsSaaS.sln --no-build -c Release
 
   frontend:
     name: Frontend React
